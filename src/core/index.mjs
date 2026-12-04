@@ -15,6 +15,7 @@ import search from './search.mjs';
 import style from './style.mjs';
 import viewport from './viewport.mjs';
 import data from './data.mjs';
+import routes from './routes.mjs';
 
 let Core = function( opts ){
   let cy = this;
@@ -67,6 +68,8 @@ let Core = function( opts ){
     aniEles: new Collection( this ), // elements being animated
     data: options.data || {}, // data for the core
     scratch: {}, // scratch object for core
+    routeList: [], // ordered node-id paths drawn as parallel traces
+    activeRouteId: null, // route highlighted by a click
     layout: null,
     renderer: null,
     destroyed: false, // whether destroy was called
@@ -135,6 +138,10 @@ let Core = function( opts ){
       if( is.plainObject( elements ) || is.array( elements ) ){
         cy.add( elements );
       }
+    }
+
+    if( options.routeList != null ){
+      cy.routeList( options.routeList );
     }
 
     cy.one( 'layoutready', function( e ){
@@ -514,7 +521,8 @@ corefn.$id = corefn.getElementById;
   search,
   style,
   viewport,
-  data
+  data,
+  routes
 ].forEach( function( props ){
   util.extend( corefn, props );
 } );

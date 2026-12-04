@@ -20,6 +20,7 @@ import drawingImages from './drawing-images.mjs';
 import drawingLabelText from './drawing-label-text.mjs';
 import drawingNodes from './drawing-nodes.mjs';
 import drawingRedraw from './drawing-redraw.mjs';
+import drawingRoutes from './drawing-routes.mjs';
 import drawingRedrawWebGL from './webgl/drawing-redraw-webgl.mjs';
 import drawingShapes from './drawing-shapes.mjs';
 import exportImage from './export-image.mjs';
@@ -380,6 +381,7 @@ CRp.makeOffscreenCanvas = function(width, height){
   drawingLabelText,
   drawingNodes,
   drawingRedraw,
+  drawingRoutes,
   drawingRedrawWebGL,
   drawingShapes,
   exportImage,
