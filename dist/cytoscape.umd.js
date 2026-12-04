@@ -24278,22 +24278,9 @@ var printLayoutInfo;
     }
     dispX = endX - startX;
     dispY = endY - startY;
-    if (isSegments) {
-      var pts = rs.allpts;
-      if (pts.length / 2 % 2 === 0) {
-        var i2 = pts.length / 2;
-        var i1 = i2 - 2;
-        dispX = pts[i2] - pts[i1];
-        dispY = pts[i2 + 1] - pts[i1 + 1];
-      } else if (rs.isRound) {
-        dispX = rs.midVector[1];
-        dispY = -rs.midVector[0];
-      } else {
-        var i2 = pts.length / 2 - 1;
-        var i1 = i2 - 2;
-        dispX = pts[i2] - pts[i1];
-        dispY = pts[i2 + 1] - pts[i1 + 1];
-      }
+    if (isSegments && rs.midVector) {
+      dispX = rs.midVector[1];
+      dispY = -rs.midVector[0];
     } else if (isMultibezier || isCompound || isSelf) {
       var pts = rs.allpts;
       var cpts = rs.ctrlpts;
@@ -25109,43 +25096,29 @@ var printLayoutInfo;
           }, radius, isArcRadius));
         }
       }
-      if (rs.segpts.length % 4 === 0) {
-        var i2 = rs.segpts.length / 2;
-        var i1 = i2 - 2;
-        rs.midX = (rs.segpts[i1] + rs.segpts[i2]) / 2;
-        rs.midY = (rs.segpts[i1 + 1] + rs.segpts[i2 + 1]) / 2;
-      } else {
-        var _i = rs.segpts.length / 2 - 1;
-        if (!rs.isRound) {
-          rs.midX = rs.segpts[_i];
-          rs.midY = rs.segpts[_i + 1];
-        } else {
-          var point = {
-            x: rs.segpts[_i],
-            y: rs.segpts[_i + 1]
-          };
-          var corner = rs.roundCorners[_i / 2];
-          if (corner.radius === 0) {
-            // On collinear points
-            var nextPoint = {
-              x: rs.segpts[_i + 2],
-              y: rs.segpts[_i + 3]
-            };
-            rs.midX = point.x;
-            rs.midY = point.y;
-            rs.midVector = [point.y - nextPoint.y, nextPoint.x - point.x];
-          } else {
-            // On rounded points
-            var v = [point.x - corner.cx, point.y - corner.cy];
-            var factor = corner.radius / Math.sqrt(Math.pow(v[0], 2) + Math.pow(v[1], 2));
-            v = v.map(function (c) {
-              return c * factor;
-            });
-            rs.midX = corner.cx + v[0];
-            rs.midY = corner.cy + v[1];
-            rs.midVector = v;
-          }
+
+      // Label sits halfway along the drawn polyline, not on a corner index.
+      var walked = 0;
+      var half = 0;
+      for (var _i = 0; _i + 3 < rs.allpts.length; _i += 2) {
+        half += Math.hypot(rs.allpts[_i + 2] - rs.allpts[_i], rs.allpts[_i + 3] - rs.allpts[_i + 1]);
+      }
+      half /= 2;
+      for (var _i2 = 0; _i2 + 3 < rs.allpts.length; _i2 += 2) {
+        var x0 = rs.allpts[_i2];
+        var y0 = rs.allpts[_i2 + 1];
+        var dx = rs.allpts[_i2 + 2] - x0;
+        var dy = rs.allpts[_i2 + 3] - y0;
+        var length = Math.hypot(dx, dy);
+        var last = _i2 + 5 >= rs.allpts.length;
+        if (walked + length >= half || last) {
+          var t = length === 0 ? 0 : Math.min(1, (half - walked) / length);
+          rs.midX = x0 + dx * t;
+          rs.midY = y0 + dy * t;
+          rs.midVector = [-dy, dx];
+          break;
         }
+        walked += length;
       }
     }
   };
@@ -25273,8 +25246,8 @@ var printLayoutInfo;
         'northeast': 0,
         'southeast': 0
       };
-      for (var _i2 = 0; _i2 < pairInfo.eles.length; _i2++) {
-        var _edge = pairInfo.eles[_i2];
+      for (var _i3 = 0; _i3 < pairInfo.eles.length; _i3++) {
+        var _edge = pairInfo.eles[_i3];
         var rs = _edge[0]._private.rscratch;
         var _curveStyle = _edge.pstyle('curve-style').value;
         var _edgeIsUnbundled = _curveStyle === 'unbundled-bezier' || endsWith(_curveStyle, 'segments') || endsWith(_curveStyle, 'taxi');
@@ -25376,17 +25349,17 @@ var printLayoutInfo;
         rs.tgtIntn = passedPairInfo.tgtIntn;
         rs.isRound = _curveStyle.startsWith('round');
         if (hasCompounds && (src.isParent() || src.isChild() || tgt.isParent() || tgt.isChild()) && (src.parents().anySame(tgt) || tgt.parents().anySame(src) || src.same(tgt) && src.isParent())) {
-          _this.findCompoundLoopPoints(_edge, passedPairInfo, _i2, _edgeIsUnbundled);
+          _this.findCompoundLoopPoints(_edge, passedPairInfo, _i3, _edgeIsUnbundled);
         } else if (src === tgt) {
-          _this.findLoopPoints(_edge, passedPairInfo, _i2, _edgeIsUnbundled);
+          _this.findLoopPoints(_edge, passedPairInfo, _i3, _edgeIsUnbundled);
         } else if (_curveStyle.endsWith('segments')) {
           _this.findSegmentsPoints(_edge, passedPairInfo);
         } else if (_curveStyle.endsWith('taxi')) {
           _this.findTaxiPoints(_edge, passedPairInfo);
-        } else if (_curveStyle === 'straight' || !_edgeIsUnbundled && pairInfo.eles.length % 2 === 1 && _i2 === Math.floor(pairInfo.eles.length / 2)) {
+        } else if (_curveStyle === 'straight' || !_edgeIsUnbundled && pairInfo.eles.length % 2 === 1 && _i3 === Math.floor(pairInfo.eles.length / 2)) {
           _this.findStraightEdgePoints(_edge);
         } else {
-          _this.findBezierPoints(_edge, passedPairInfo, _i2, _edgeIsUnbundled, edgeIsSwapped);
+          _this.findBezierPoints(_edge, passedPairInfo, _i3, _edgeIsUnbundled, edgeIsSwapped);
         }
         _this.findEndpoints(_edge);
         _this.tryToCorrectInvalidPoints(_edge, passedPairInfo);

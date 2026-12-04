@@ -674,40 +674,34 @@ BRp.storeAllpts = function( edge ){
       }
     }
 
-    if( rs.segpts.length % 4 === 0 ){
-      let i2 = rs.segpts.length / 2;
-      let i1 = i2 - 2;
+    // Label sits halfway along the drawn polyline, not on a corner index.
+    let walked = 0;
+    let half = 0;
 
-      rs.midX = ( rs.segpts[ i1 ] + rs.segpts[ i2 ] ) / 2;
-      rs.midY = ( rs.segpts[ i1 + 1] + rs.segpts[ i2 + 1] ) / 2;
-    } else {
-      let i1 = rs.segpts.length / 2 - 1;
-      if( !rs.isRound ){
-        rs.midX = rs.segpts[ i1 ];
-        rs.midY = rs.segpts[ i1 + 1 ];
-      } else {
-        let point = {x: rs.segpts[i1], y: rs.segpts[i1 + 1]};
-        const corner = rs.roundCorners[i1 / 2];
-        if( corner.radius === 0 ){ // On collinear points
-          const nextPoint = {x: rs.segpts[i1 + 2], y: rs.segpts[i1 + 3]};
-          rs.midX = point.x;
-          rs.midY = point.y;
-          rs.midVector = [point.y - nextPoint.y, nextPoint.x - point.x];
-        } else { // On rounded points
-          let v = [
-            point.x - corner.cx,
-            point.y - corner.cy
-          ];
+    for( let i = 0; i + 3 < rs.allpts.length; i += 2 ){
+      half += Math.hypot( rs.allpts[ i + 2 ] - rs.allpts[ i ], rs.allpts[ i + 3 ] - rs.allpts[ i + 1 ] );
+    }
 
-          const factor = corner.radius / Math.sqrt(Math.pow(v[0], 2) + Math.pow(v[1], 2));
+    half /= 2;
 
-          v = v.map(c => c * factor);
+    for( let i = 0; i + 3 < rs.allpts.length; i += 2 ){
+      let x0 = rs.allpts[ i ];
+      let y0 = rs.allpts[ i + 1 ];
+      let dx = rs.allpts[ i + 2 ] - x0;
+      let dy = rs.allpts[ i + 3 ] - y0;
+      let length = Math.hypot( dx, dy );
+      let last = i + 5 >= rs.allpts.length;
 
-          rs.midX = corner.cx + v[0];
-          rs.midY = corner.cy + v[1];
-          rs.midVector = v;
-        }
+      if( walked + length >= half || last ){
+        let t = length === 0 ? 0 : Math.min( 1, (half - walked) / length );
+
+        rs.midX = x0 + dx * t;
+        rs.midY = y0 + dy * t;
+        rs.midVector = [ -dy, dx ];
+        break;
       }
+
+      walked += length;
     }
 
 
