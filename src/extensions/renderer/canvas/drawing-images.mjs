@@ -2,6 +2,56 @@ import * as util from '../../../util/index.mjs';
 
 var CRp = {};
 
+// A node shows a picture when data.image is a URL, and its label text otherwise.
+CRp.drawNodeDataImage = function( context, node, nodeOpacity ){
+  var r = this;
+  var url = node.data( 'image' );
+
+  if( url == null || url === '' || url === 'none' ){
+    return;
+  }
+
+  var _p = node._private;
+  var img = r.getCachedImage( url, null, function(){
+    _p.backgroundTimestamp = Date.now();
+    node.emitAndNotify( 'background' );
+  } );
+
+  if( !img.complete || img.error ){
+    return;
+  }
+
+  var pos = node.position();
+  var nodeW = node.width();
+  var nodeH = node.height();
+  var imgW = img.width || img.cachedW;
+  var imgH = img.height || img.cachedH;
+
+  if( !imgW || !imgH || !nodeW || !nodeH ){
+    return;
+  }
+
+  var scale = Math.min( nodeW / imgW, nodeH / imgH );
+  var w = imgW * scale;
+  var h = imgH * scale;
+  var x = pos.x - w / 2;
+  var y = pos.y - h / 2;
+  var rs = _p.rscratch;
+
+  if( rs.pathCache ){
+    x -= pos.x;
+    y -= pos.y;
+  }
+
+  context.save();
+  context.globalAlpha = nodeOpacity;
+  if( rs.pathCache ){
+    context.clip( rs.pathCache );
+  }
+  r.safeDrawImage( context, img, 0, 0, imgW, imgH, x, y, w, h );
+  context.restore();
+};
+
 CRp.safeDrawImage = function( context, img, ix, iy, iw, ih, x, y, w, h ){
   // detect problematic cases for old browsers with bad images (cheaper than try-catch)
   if( iw <= 0 || ih <= 0 || w <= 0 || h <= 0 ){

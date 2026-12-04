@@ -26519,7 +26519,12 @@ var printLayoutInfo;
     } else {
       cache = imageCache[url] = imageCache[url] || {};
       var image = cache.image = new Image(); // eslint-disable-line no-undef
-
+      var absoluteUrl = url;
+      try {
+        absoluteUrl = new URL(url, document.baseURI).href;
+      } catch (e) {
+        absoluteUrl = url;
+      }
       image.addEventListener('load', onLoad);
       image.addEventListener('error', function () {
         image.error = true;
@@ -26527,14 +26532,17 @@ var printLayoutInfo;
 
       // #1582 safari doesn't load data uris with crossOrigin properly
       // https://bugs.webkit.org/show_bug.cgi?id=123978
+      // file:// pages also fail when crossOrigin is anonymous, so local
+      // screenshots never paint and the node stays a blank shape.
       var dataUriPrefix = 'data:';
-      var isDataUri = url.substring(0, dataUriPrefix.length).toLowerCase() === dataUriPrefix;
-      if (!isDataUri) {
-        // if crossorigin is 'null'(stringified), then manually set it to null 
+      var isDataUri = absoluteUrl.substring(0, dataUriPrefix.length).toLowerCase() === dataUriPrefix;
+      var isLocalFile = absoluteUrl.substring(0, 5).toLowerCase() === 'file:';
+      if (!isDataUri && !isLocalFile) {
+        // if crossorigin is 'null'(stringified), then manually set it to null
         crossOrigin = crossOrigin === 'null' ? null : crossOrigin;
         image.crossOrigin = crossOrigin; // prevent tainted canvas
       }
-      image.src = url;
+      image.src = absoluteUrl;
       return image;
     }
   };
@@ -31106,6 +31114,48 @@ var printLayoutInfo;
   };
 
   var CRp$8 = {};
+
+  // A node shows a picture when data.image is a URL, and its label text otherwise.
+  CRp$8.drawNodeDataImage = function (context, node, nodeOpacity) {
+    var r = this;
+    var url = node.data('image');
+    if (url == null || url === '' || url === 'none') {
+      return;
+    }
+    var _p = node._private;
+    var img = r.getCachedImage(url, null, function () {
+      _p.backgroundTimestamp = Date.now();
+      node.emitAndNotify('background');
+    });
+    if (!img.complete || img.error) {
+      return;
+    }
+    var pos = node.position();
+    var nodeW = node.width();
+    var nodeH = node.height();
+    var imgW = img.width || img.cachedW;
+    var imgH = img.height || img.cachedH;
+    if (!imgW || !imgH || !nodeW || !nodeH) {
+      return;
+    }
+    var scale = Math.min(nodeW / imgW, nodeH / imgH);
+    var w = imgW * scale;
+    var h = imgH * scale;
+    var x = pos.x - w / 2;
+    var y = pos.y - h / 2;
+    var rs = _p.rscratch;
+    if (rs.pathCache) {
+      x -= pos.x;
+      y -= pos.y;
+    }
+    context.save();
+    context.globalAlpha = nodeOpacity;
+    if (rs.pathCache) {
+      context.clip(rs.pathCache);
+    }
+    r.safeDrawImage(context, img, 0, 0, imgW, imgH, x, y, w, h);
+    context.restore();
+  };
   CRp$8.safeDrawImage = function (context, img, ix, iy, iw, ih, x, y, w, h) {
     // detect problematic cases for old browsers with bad images (cheaper than try-catch)
     if (iw <= 0 || ih <= 0 || w <= 0 || h <= 0) {
@@ -32056,6 +32106,7 @@ var printLayoutInfo;
     drawOutline();
     setupShapeColor();
     drawShape();
+    r.drawNodeDataImage(context, node, eleOpacity);
     drawImages(eleOpacity, true);
     setupBorderColor();
     drawBorder();

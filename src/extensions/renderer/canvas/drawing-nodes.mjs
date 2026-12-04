@@ -554,6 +554,7 @@ CRp.drawNode = function( context, node, shiftToOriginWithBb, drawLabel = true, s
   drawOutline();
   setupShapeColor();
   drawShape();
+  r.drawNodeDataImage( context, node, eleOpacity );
   drawImages(eleOpacity, true);
   setupBorderColor();
   drawBorder();
