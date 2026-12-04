@@ -364,6 +364,12 @@ styfn.updateStyleHints = function(ele){
       util.DEFAULT_HASH_SEED_ALT
     ]);
     _p.nodeKey = util.combineHashesArray(nodeKeys);
+    // Same-sized nodes share one texture. A picture in data.image must be part of
+    // that key, or every node paints the first node's screenshot.
+    let nodeImage = ele.data( 'image' );
+    if( nodeImage ){
+      _p.nodeKey = util.combineHashes( _p.nodeKey, util.hashString( String( nodeImage ) ) );
+    }
     
     _p.hasPie = pie != null && pie[0] !== util.DEFAULT_HASH_SEED && pie[1] !== util.DEFAULT_HASH_SEED_ALT;
 

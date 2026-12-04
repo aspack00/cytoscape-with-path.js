@@ -16573,6 +16573,12 @@
         return k != null;
       }).reduce(hashArrays, [DEFAULT_HASH_SEED, DEFAULT_HASH_SEED_ALT]);
       _p.nodeKey = combineHashesArray(nodeKeys);
+      // Same-sized nodes share one texture. A picture in data.image must be part of
+      // that key, or every node paints the first node's screenshot.
+      var nodeImage = ele.data('image');
+      if (nodeImage) {
+        _p.nodeKey = combineHashes(_p.nodeKey, hashString(String(nodeImage)));
+      }
       _p.hasPie = pie != null && pie[0] !== DEFAULT_HASH_SEED && pie[1] !== DEFAULT_HASH_SEED_ALT;
       _p.hasStripe = stripe != null && stripe[0] !== DEFAULT_HASH_SEED && stripe[1] !== DEFAULT_HASH_SEED_ALT;
     }
