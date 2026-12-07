@@ -53,7 +53,7 @@ function ensureRouteEdges( cy, routes ){
   } );
 }
 
-function applyRouteVisuals( cy ){
+function applyRouteVisuals( cy, scaleSize ){
   if( !cy._private.styleEnabled ){
     return;
   }
@@ -67,24 +67,27 @@ function applyRouteVisuals( cy ){
       return;
     }
 
-    if( node.scratch( '_routeBaseW' ) == null ){
-      node.scratch( '_routeBaseW', node.width() );
-      node.scratch( '_routeBaseH', node.height() );
-    }
-
     let passing = routesThroughNode( routes, node.id() );
-    let scale = shareScale( passing.length );
     let onActive = active && passing.some( route => route.id === active.id );
 
-    node.style( 'width', node.scratch( '_routeBaseW' ) * scale );
-    node.style( 'height', node.scratch( '_routeBaseH' ) * scale );
+    if( scaleSize ){
+      if( node.scratch( '_routeBaseW' ) == null ){
+        node.scratch( '_routeBaseW', node.width() );
+        node.scratch( '_routeBaseH', node.height() );
+      }
+
+      let scale = shareScale( passing.length );
+
+      node.style( 'width', node.scratch( '_routeBaseW' ) * scale );
+      node.style( 'height', node.scratch( '_routeBaseH' ) * scale );
+    }
 
     if( onActive ){
       node.style( 'border-color', active.color );
       node.style( 'border-width', 3 );
-    } else if( active ){
-      node.style( 'border-color', '#c5c8ce' );
-      node.style( 'border-width', 1 );
+    } else {
+      node.removeStyle( 'border-color' );
+      node.removeStyle( 'border-width' );
     }
   } );
 }
@@ -107,6 +110,11 @@ function bindRouteUi( cy ){
 
     if( found ){
       cy.activeRoute( found.id );
+      return;
+    }
+
+    if( cy.activeRoute() ){
+      cy.activeRoute( null );
     }
   } );
 }
@@ -127,7 +135,7 @@ export default {
     _p.routeList = normalizeRouteList( list );
     _p.activeRouteId = null;
     ensureRouteEdges( this, _p.routeList );
-    applyRouteVisuals( this );
+    applyRouteVisuals( this, true );
     bindRouteUi( this );
 
     return this;
@@ -147,7 +155,8 @@ export default {
     }
 
     _p.activeRouteId = next;
-    applyRouteVisuals( this );
+    applyRouteVisuals( this, false );
+    this.notify( 'draw' );
 
     return this;
   }

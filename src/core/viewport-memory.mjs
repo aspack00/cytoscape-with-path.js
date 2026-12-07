@@ -1,19 +1,22 @@
-// Remember node positions, zoom, and pan for this page.
-// localStorage is per origin. The key includes the full path and the
-// container id, so two HTML files with the same name do not share a record
-// when their paths differ, and two graphs on one page stay separate.
+// Remember node positions, sizes, zoom, and pan.
+// The caller passes options.storageKey (a UUID). The record follows that
+// key, not the file path, so moving the HTML on the same origin keeps it.
+// Without storageKey, nothing is written.
 
 function storageKey( cy ){
-  let path = '';
+  let key = cy._private.options.storageKey;
 
-  if( typeof location !== 'undefined' && location.pathname ){
-    path = location.pathname;
+  if( typeof key !== 'string' ){
+    return '';
   }
 
-  let container = cy.container();
-  let containerId = container && container.id ? container.id : '';
+  key = key.trim();
 
-  return 'cytoscape-with-path:' + path + '#' + containerId;
+  if( !key ){
+    return '';
+  }
+
+  return 'cytoscape-with-path:' + key;
 }
 
 function readMemory( key ){
@@ -26,16 +29,22 @@ function readMemory( key ){
 
 function writeMemory( cy, key ){
   let positions = {};
+  let sizes = {};
 
   cy.nodes().forEach( function( node ){
     positions[ node.id() ] = node.position();
+    sizes[ node.id() ] = {
+      width: node.width(),
+      height: node.height()
+    };
   } );
 
   try {
     localStorage.setItem( key, JSON.stringify( {
       zoom: cy.zoom(),
       pan: cy.pan(),
-      positions: positions
+      positions: positions,
+      sizes: sizes
     } ) );
   } catch( err ){
     // Storage can be full or blocked. The graph still works for this visit.
@@ -64,6 +73,16 @@ function restoreMemory( cy, saved ){
   if( saved.pan ){
     cy.pan( saved.pan );
   }
+
+  if( saved.sizes ){
+    cy.nodes().forEach( function( node ){
+      let size = saved.sizes[ node.id() ];
+
+      if( size && typeof size.width === 'number' && typeof size.height === 'number' ){
+        node.style( { width: size.width, height: size.height } );
+      }
+    } );
+  }
 }
 
 function bindViewportMemory( cy ){
@@ -80,6 +99,11 @@ function bindViewportMemory( cy ){
   }
 
   let key = storageKey( cy );
+
+  if( !key ){
+    return;
+  }
+
   let ready = false;
 
   function save(){
@@ -99,6 +123,7 @@ function bindViewportMemory( cy ){
   cy.on( 'dragfree', 'node', save );
   cy.on( 'zoom', save );
   cy.on( 'pan', save );
+  cy.on( 'persist-view', save );
 }
 
 export default bindViewportMemory;

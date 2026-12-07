@@ -20378,7 +20378,7 @@
       }
     });
   }
-  function applyRouteVisuals(cy) {
+  function applyRouteVisuals(cy, scaleSize) {
     if (!cy._private.styleEnabled) {
       return;
     }
@@ -20391,23 +20391,25 @@
       if (node.isParent()) {
         return;
       }
-      if (node.scratch('_routeBaseW') == null) {
-        node.scratch('_routeBaseW', node.width());
-        node.scratch('_routeBaseH', node.height());
-      }
       var passing = routesThroughNode(routes, node.id());
-      var scale = shareScale(passing.length);
       var onActive = active && passing.some(function (route) {
         return route.id === active.id;
       });
-      node.style('width', node.scratch('_routeBaseW') * scale);
-      node.style('height', node.scratch('_routeBaseH') * scale);
+      if (scaleSize) {
+        if (node.scratch('_routeBaseW') == null) {
+          node.scratch('_routeBaseW', node.width());
+          node.scratch('_routeBaseH', node.height());
+        }
+        var scale = shareScale(passing.length);
+        node.style('width', node.scratch('_routeBaseW') * scale);
+        node.style('height', node.scratch('_routeBaseH') * scale);
+      }
       if (onActive) {
         node.style('border-color', active.color);
         node.style('border-width', 3);
-      } else if (active) {
-        node.style('border-color', '#c5c8ce');
-        node.style('border-width', 1);
+      } else {
+        node.removeStyle('border-color');
+        node.removeStyle('border-width');
       }
     });
   }
@@ -20425,6 +20427,10 @@
       var found = renderer.hitRoute(position.x, position.y);
       if (found) {
         cy.activeRoute(found.id);
+        return;
+      }
+      if (cy.activeRoute()) {
+        cy.activeRoute(null);
       }
     });
   }
@@ -20443,7 +20449,7 @@
       _p.routeList = normalizeRouteList(list);
       _p.activeRouteId = null;
       ensureRouteEdges(this, _p.routeList);
-      applyRouteVisuals(this);
+      applyRouteVisuals(this, true);
       bindRouteUi(this);
       return this;
     },
@@ -20457,24 +20463,27 @@
         next = null;
       }
       _p.activeRouteId = next;
-      applyRouteVisuals(this);
+      applyRouteVisuals(this, false);
+      this.notify('draw');
       return this;
     }
   };
 
-  // Remember node positions, zoom, and pan for this page.
-  // localStorage is per origin. The key includes the full path and the
-  // container id, so two HTML files with the same name do not share a record
-  // when their paths differ, and two graphs on one page stay separate.
+  // Remember node positions, sizes, zoom, and pan.
+  // The caller passes options.storageKey (a UUID). The record follows that
+  // key, not the file path, so moving the HTML on the same origin keeps it.
+  // Without storageKey, nothing is written.
 
   function storageKey(cy) {
-    var path = '';
-    if (typeof location !== 'undefined' && location.pathname) {
-      path = location.pathname;
+    var key = cy._private.options.storageKey;
+    if (typeof key !== 'string') {
+      return '';
     }
-    var container = cy.container();
-    var containerId = container && container.id ? container.id : '';
-    return 'cytoscape-with-path:' + path + '#' + containerId;
+    key = key.trim();
+    if (!key) {
+      return '';
+    }
+    return 'cytoscape-with-path:' + key;
   }
   function readMemory(key) {
     try {
@@ -20485,14 +20494,20 @@
   }
   function writeMemory(cy, key) {
     var positions = {};
+    var sizes = {};
     cy.nodes().forEach(function (node) {
       positions[node.id()] = node.position();
+      sizes[node.id()] = {
+        width: node.width(),
+        height: node.height()
+      };
     });
     try {
       localStorage.setItem(key, JSON.stringify({
         zoom: cy.zoom(),
         pan: cy.pan(),
-        positions: positions
+        positions: positions,
+        sizes: sizes
       }));
     } catch (err) {
       // Storage can be full or blocked. The graph still works for this visit.
@@ -20516,6 +20531,17 @@
     if (saved.pan) {
       cy.pan(saved.pan);
     }
+    if (saved.sizes) {
+      cy.nodes().forEach(function (node) {
+        var size = saved.sizes[node.id()];
+        if (size && typeof size.width === 'number' && typeof size.height === 'number') {
+          node.style({
+            width: size.width,
+            height: size.height
+          });
+        }
+      });
+    }
   }
   function bindViewportMemory(cy) {
     var storage;
@@ -20528,6 +20554,9 @@
       return;
     }
     var key = storageKey(cy);
+    if (!key) {
+      return;
+    }
     var ready = false;
     function save() {
       if (!ready) {
@@ -20544,6 +20573,188 @@
     cy.on('dragfree', 'node', save);
     cy.on('zoom', save);
     cy.on('pan', save);
+    cy.on('persist-view', save);
+  }
+
+  // Click a node to show eight resize handles. Dragging a handle changes that
+  // node's width and height, keeping the opposite edge in place. The handles
+  // hide when the drag ends, or when the same node is clicked again.
+
+  var HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+  var MIN_SIZE = 48;
+  function cursorFor(name) {
+    if (name === 'n' || name === 's') {
+      return 'ns-resize';
+    }
+    if (name === 'e' || name === 'w') {
+      return 'ew-resize';
+    }
+    if (name === 'ne' || name === 'sw') {
+      return 'nesw-resize';
+    }
+    return 'nwse-resize';
+  }
+  function resizeFromHandle(start, name, dx, dy) {
+    var width = start.width;
+    var height = start.height;
+    var x = start.x;
+    var y = start.y;
+    if (name.indexOf('e') !== -1) {
+      width = Math.max(MIN_SIZE, start.width + dx);
+      x = start.x + (width - start.width) / 2;
+    }
+    if (name.indexOf('w') !== -1) {
+      width = Math.max(MIN_SIZE, start.width - dx);
+      x = start.x - (width - start.width) / 2;
+    }
+    if (name.indexOf('s') !== -1) {
+      height = Math.max(MIN_SIZE, start.height + dy);
+      y = start.y + (height - start.height) / 2;
+    }
+    if (name.indexOf('n') !== -1) {
+      height = Math.max(MIN_SIZE, start.height - dy);
+      y = start.y - (height - start.height) / 2;
+    }
+    return {
+      width: width,
+      height: height,
+      x: x,
+      y: y
+    };
+  }
+  function bindNodeResize(cy) {
+    if (cy.headless()) {
+      return;
+    }
+    var container = cy.container();
+    if (!container || typeof document === 'undefined') {
+      return;
+    }
+    if (!container.style.position || container.style.position === 'static') {
+      container.style.position = 'relative';
+    }
+    var layer = document.createElement('div');
+    layer.style.position = 'absolute';
+    layer.style.left = '0';
+    layer.style.top = '0';
+    layer.style.right = '0';
+    layer.style.bottom = '0';
+    layer.style.pointerEvents = 'none';
+    layer.style.zIndex = '5';
+    layer.style.display = 'none';
+    container.appendChild(layer);
+    var active = null;
+    var handleElements = {};
+    HANDLES.forEach(function (name) {
+      var handle = document.createElement('div');
+      handle.dataset.handle = name;
+      handle.style.position = 'absolute';
+      handle.style.width = '14px';
+      handle.style.height = '14px';
+      handle.style.marginLeft = '-7px';
+      handle.style.marginTop = '-7px';
+      handle.style.boxSizing = 'border-box';
+      handle.style.background = '#f2f2f7';
+      handle.style.border = '2px solid #141416';
+      handle.style.borderRadius = '2px';
+      handle.style.pointerEvents = 'auto';
+      handle.style.cursor = cursorFor(name);
+      handle.addEventListener('pointerdown', onHandleDown);
+      layer.appendChild(handle);
+      handleElements[name] = handle;
+    });
+    function hideHandles() {
+      active = null;
+      layer.style.display = 'none';
+    }
+    function placeHandles() {
+      if (!active || active.removed()) {
+        hideHandles();
+        return;
+      }
+      var box = active.renderedBoundingBox();
+      var midX = (box.x1 + box.x2) / 2;
+      var midY = (box.y1 + box.y2) / 2;
+      var points = {
+        nw: [box.x1, box.y1],
+        n: [midX, box.y1],
+        ne: [box.x2, box.y1],
+        e: [box.x2, midY],
+        se: [box.x2, box.y2],
+        s: [midX, box.y2],
+        sw: [box.x1, box.y2],
+        w: [box.x1, midY]
+      };
+      HANDLES.forEach(function (name) {
+        handleElements[name].style.left = points[name][0] + 'px';
+        handleElements[name].style.top = points[name][1] + 'px';
+      });
+    }
+    function showHandles(node) {
+      active = node;
+      layer.style.display = 'block';
+      placeHandles();
+    }
+    function onHandleDown(event) {
+      if (!active) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      var name = event.currentTarget.dataset.handle;
+      var start = {
+        x: active.position('x'),
+        y: active.position('y'),
+        width: active.width(),
+        height: active.height(),
+        px: event.clientX,
+        py: event.clientY
+      };
+      var node = active;
+      function onMove(moveEvent) {
+        var zoom = cy.zoom() || 1;
+        var next = resizeFromHandle(start, name, (moveEvent.clientX - start.px) / zoom, (moveEvent.clientY - start.py) / zoom);
+        node.style({
+          width: next.width,
+          height: next.height
+        });
+        node.position({
+          x: next.x,
+          y: next.y
+        });
+        placeHandles();
+      }
+      function onUp() {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        cy.emit('persist-view');
+        hideHandles();
+      }
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    }
+    cy.on('tap', 'node', function (event) {
+      var node = event.target;
+      if (active && active.id() === node.id()) {
+        hideHandles();
+        return;
+      }
+      showHandles(node);
+    });
+    cy.on('tap', function (event) {
+      if (event.target === cy) {
+        hideHandles();
+      }
+    });
+    cy.on('pan zoom', placeHandles);
+    cy.on('drag', 'node', function (event) {
+      if (active && event.target.id() === active.id()) {
+        placeHandles();
+      }
+    });
+    cy.on('destroy', function () {
+      layer.remove();
+    });
   }
 
   var Core = function Core(opts) {
@@ -20693,6 +20904,7 @@
       cy.layout(layoutOpts).run();
     };
     bindViewportMemory(cy);
+    bindNodeResize(cy);
     loadExtData([options.style, options.elements], function (thens) {
       var initStyle = thens[0];
       var initEles = thens[1];
