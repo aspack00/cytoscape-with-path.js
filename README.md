@@ -23,6 +23,7 @@ Fork of [Cytoscape.js](https://js.cytoscape.org) that draws named routes as smoo
 - `routeList` draws each route as one color. Every hop of that route uses the same color. A different route gets a different color.
 - Each hop is a quadratic Bézier. The control point is the chord midpoint, pushed along the perpendicular by a per-route curveness. That is the same curve Apache ECharts uses for graph edges (`src/chart/helper/Line.ts`). Routes are not routed around nodes.
 - Tap any hop and the whole route is drawn thicker. Tap it again to clear the highlight. There is no path popup.
+- Graph edges are left alone. A `round-taxi` edge still draws its own right-angle, obstacle-avoiding path and its label. `routeList` is an extra colored curve on top of that.
 - A node with `data.image` paints that picture inside the node. `file:` and `data:` URLs are loaded without CORS mode so a local HTML file can show them.
 
 ## How to use it

@@ -20340,19 +20340,6 @@
       return route.path.indexOf(nodeId) !== -1;
     });
   }
-  function routeUsesEdge(route, sourceId, targetId) {
-    for (var i = 1; i < route.path.length; i++) {
-      if (route.path[i - 1] === sourceId && route.path[i] === targetId) {
-        return true;
-      }
-    }
-    return false;
-  }
-  function routesThroughEdge(routes, sourceId, targetId) {
-    return routes.filter(function (route) {
-      return routeUsesEdge(route, sourceId, targetId);
-    });
-  }
   function ensureRouteEdges(cy, routes) {
     var seen = new Set();
     routes.forEach(function (route) {
@@ -20420,15 +20407,6 @@
         node.style('border-color', '#c5c8ce');
         node.style('border-width', 1);
       }
-    });
-    cy.edges().forEach(function (edge) {
-      var passing = routesThroughEdge(routes, edge.source().id(), edge.target().id());
-      if (passing.length === 0) {
-        return;
-      }
-      edge.style('line-opacity', 0);
-      edge.style('target-arrow-opacity', 0);
-      edge.style('text-opacity', 1);
     });
   }
   function bindRouteUi(cy) {
