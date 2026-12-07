@@ -630,7 +630,7 @@ styfn.getDefaultProperties = function(){
     'text-halign': 'center',
     'text-justification': 'auto',
     'line-height': 1,
-    'color': '#000',
+    'color': '#f2f2f7',
     'box-selection': 'contain',
     'text-outline-color': '#000',
     'text-outline-width': 0,

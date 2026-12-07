@@ -32,9 +32,9 @@ function drawHopLabel( context, hop, text ){
   let height = 46;
 
   context.globalAlpha = 0.94;
-  context.fillStyle = '#ffffff';
+  context.fillStyle = '#2c2c2e';
   context.fillRect( -width / 2 - padX, -height / 2, width + padX * 2, height );
-  context.fillStyle = '#1c1c1e';
+  context.fillStyle = '#f2f2f7';
   context.fillText( text, 0, 0 );
   context.restore();
 }

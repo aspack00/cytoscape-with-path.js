@@ -18793,7 +18793,7 @@
       'text-halign': 'center',
       'text-justification': 'auto',
       'line-height': 1,
-      'color': '#000',
+      'color': '#f2f2f7',
       'box-selection': 'contain',
       'text-outline-color': '#000',
       'text-outline-width': 0,
@@ -32797,9 +32797,9 @@ var printLayoutInfo;
     var padX = 10;
     var height = 46;
     context.globalAlpha = 0.94;
-    context.fillStyle = '#ffffff';
+    context.fillStyle = '#2c2c2e';
     context.fillRect(-width / 2 - padX, -height / 2, width + padX * 2, height);
-    context.fillStyle = '#1c1c1e';
+    context.fillStyle = '#f2f2f7';
     context.fillText(text, 0, 0);
     context.restore();
   }
@@ -36049,6 +36049,7 @@ var printLayoutInfo;
     containerStyle.position = 'relative';
     containerStyle.zIndex = '0';
     containerStyle.overflow = 'hidden';
+    containerStyle.background = '#141416';
     var container = options.cy.container();
     container.appendChild(r.data.canvasContainer);
     container.style[tapHlOffAttr] = tapHlOffStyle;

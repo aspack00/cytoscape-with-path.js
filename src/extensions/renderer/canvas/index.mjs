@@ -72,6 +72,7 @@ function CanvasRenderer( options ){
   containerStyle.position = 'relative';
   containerStyle.zIndex = '0';
   containerStyle.overflow = 'hidden';
+  containerStyle.background = '#141416';
 
   var container = options.cy.container();
   container.appendChild( r.data.canvasContainer );
