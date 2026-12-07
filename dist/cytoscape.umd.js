@@ -20219,8 +20219,10 @@
         y: pad.cy
       };
     }
-    var sx = (dx > 0 ? pad.x2 - pad.cx : pad.x1 - pad.cx) / dx;
-    var sy = (dy > 0 ? pad.y2 - pad.cy : pad.y1 - pad.cy) / dy;
+
+    // A zero component must not be used. 0 * Infinity is NaN, which drops that hop.
+    var sx = dx === 0 ? Infinity : (dx > 0 ? pad.x2 - pad.cx : pad.x1 - pad.cx) / dx;
+    var sy = dy === 0 ? Infinity : (dy > 0 ? pad.y2 - pad.cy : pad.y1 - pad.cy) / dy;
     var t = Math.min(sx, sy);
     return {
       x: pad.cx + dx * t,

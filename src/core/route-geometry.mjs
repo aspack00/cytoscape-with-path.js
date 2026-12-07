@@ -28,8 +28,9 @@ function borderToward( pad, other ){
     return { x: pad.cx, y: pad.cy };
   }
 
-  let sx = (dx > 0 ? pad.x2 - pad.cx : pad.x1 - pad.cx) / dx;
-  let sy = (dy > 0 ? pad.y2 - pad.cy : pad.y1 - pad.cy) / dy;
+  // A zero component must not be used. 0 * Infinity is NaN, which drops that hop.
+  let sx = dx === 0 ? Infinity : (dx > 0 ? pad.x2 - pad.cx : pad.x1 - pad.cx) / dx;
+  let sy = dy === 0 ? Infinity : (dy > 0 ? pad.y2 - pad.cy : pad.y1 - pad.cy) / dy;
   let t = Math.min( sx, sy );
 
   return { x: pad.cx + dx * t, y: pad.cy + dy * t };
