@@ -32355,6 +32355,12 @@ var printLayoutInfo;
     var mbPxRatio = r.motionBlurPxRatio;
     var hasCompoundNodes = cy.hasCompoundNodes();
     var inNodeDragGesture = r.hoverData.draggingEles;
+
+    // Route curves live on the node layer. A node drag otherwise redraws only the
+    // drag layer, so the curve would keep the control point from drag start.
+    if (inNodeDragGesture) {
+      needDraw[r.NODE] = true;
+    }
     var inBoxSelection = r.hoverData.selecting || r.touchData.selecting ? true : false;
     motionBlur = motionBlur && !forcedContext && r.motionBlurEnabled && !inBoxSelection;
     var motionBlurFadeEffect = motionBlur;
