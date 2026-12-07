@@ -27,13 +27,7 @@ function drawHopLabel( context, hop, text ){
   context.textAlign = 'center';
   context.textBaseline = 'middle';
 
-  let width = context.measureText( text ).width;
-  let padX = 10;
-  let height = 46;
-
-  context.globalAlpha = 0.94;
-  context.fillStyle = '#ffffff';
-  context.fillRect( -width / 2 - padX, -height / 2, width + padX * 2, height );
+  context.globalAlpha = 1;
   context.fillStyle = '#1c1c1e';
   context.fillText( text, 0, 0 );
   context.restore();
