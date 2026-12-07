@@ -1,5 +1,44 @@
 import { routePolylines, hitRoute } from '../../../core/route-geometry.mjs';
 
+function quadraticMid( hop ){
+  return {
+    x: hop.start.x * 0.25 + hop.ctrl.x * 0.5 + hop.end.x * 0.25,
+    y: hop.start.y * 0.25 + hop.ctrl.y * 0.5 + hop.end.y * 0.25
+  };
+}
+
+function readableAngle( start, end ){
+  let angle = Math.atan2( end.y - start.y, end.x - start.x );
+
+  if( angle > Math.PI / 2 || angle < -Math.PI / 2 ){
+    angle += Math.PI;
+  }
+
+  return angle;
+}
+
+function drawHopLabel( context, hop, text ){
+  let mid = quadraticMid( hop );
+
+  context.save();
+  context.translate( mid.x, mid.y );
+  context.rotate( readableAngle( hop.start, hop.end ) );
+  context.font = '600 36px sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+
+  let width = context.measureText( text ).width;
+  let padX = 10;
+  let height = 46;
+
+  context.globalAlpha = 0.94;
+  context.fillStyle = '#ffffff';
+  context.fillRect( -width / 2 - padX, -height / 2, width + padX * 2, height );
+  context.fillStyle = '#1c1c1e';
+  context.fillText( text, 0, 0 );
+  context.restore();
+}
+
 function arrowHead( tip, from ){
   let dx = tip.x - from.x;
   let dy = tip.y - from.y;
@@ -57,6 +96,9 @@ export default {
         context.lineTo( head[2].x, head[2].y );
         context.closePath();
         context.fill();
+      } );
+      route.hops.forEach( hop => {
+        drawHopLabel( context, hop, route.id );
       } );
     } );
     context.restore();
