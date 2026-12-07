@@ -16,6 +16,7 @@ import style from './style.mjs';
 import viewport from './viewport.mjs';
 import data from './data.mjs';
 import routes from './routes.mjs';
+import bindViewportMemory from './viewport-memory.mjs';
 
 let Core = function( opts ){
   let cy = this;
@@ -160,6 +161,8 @@ let Core = function( opts ){
 
     cy.layout( layoutOpts ).run();
   };
+
+  bindViewportMemory( cy );
 
   loadExtData([ options.style, options.elements ], function( thens ){
     let initStyle = thens[0];
