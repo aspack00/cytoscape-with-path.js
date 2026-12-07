@@ -32561,6 +32561,7 @@ var printLayoutInfo;
       } else {
         r.drawLayeredElements(context, eles.nondrag, pixelRatio, extent);
       }
+      r.drawRoutes(context);
       if (r.debug) {
         r.drawDebugPoints(context, eles.nondrag);
       }

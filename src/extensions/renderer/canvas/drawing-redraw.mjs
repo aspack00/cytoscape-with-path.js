@@ -526,6 +526,8 @@ CRp.render = function( options ){
       r.drawLayeredElements( context, eles.nondrag, pixelRatio, extent );
     }
 
+    r.drawRoutes( context );
+
     if( r.debug ){
       r.drawDebugPoints( context, eles.nondrag );
     }
