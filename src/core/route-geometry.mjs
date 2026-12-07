@@ -1,13 +1,8 @@
 const ROUTE_COLORS = [ '#1d6fbf', '#c45500', '#d64545', '#1f9d6a', '#6b5bd2', '#9a6b00', '#0e7490' ];
-const LANE_GAP = 11;
-const STUB = 18;
+const CURVE_STEP = 0.2;
 
-function laneOffset( index, count ){
-  return (index - (count - 1) / 2) * LANE_GAP;
-}
-
-function clamp( value, min, max ){
-  return Math.max( min, Math.min( max, value ) );
+function routeCurveness( index, count ){
+  return (index - (count - 1) / 2) * CURVE_STEP;
 }
 
 function nodePad( ele ){
@@ -25,48 +20,39 @@ function nodePad( ele ){
   };
 }
 
-function pinOnSide( pad, toward, shift ){
-  let dx = toward.cx - pad.cx;
-  let dy = toward.cy - pad.cy;
-  let side = Math.abs( dx ) >= Math.abs( dy )
-    ? (dx >= 0 ? 'right' : 'left')
-    : (dy >= 0 ? 'bottom' : 'top');
+function borderToward( pad, other ){
+  let dx = other.cx - pad.cx;
+  let dy = other.cy - pad.cy;
 
-  if( side === 'left' || side === 'right' ){
-    return {
-      side,
-      x: side === 'left' ? pad.x1 : pad.x2,
-      y: clamp( pad.cy + shift, pad.y1 + 10, pad.y2 - 10 )
-    };
+  if( dx === 0 && dy === 0 ){
+    return { x: pad.cx, y: pad.cy };
   }
 
+  let sx = (dx > 0 ? pad.x2 - pad.cx : pad.x1 - pad.cx) / dx;
+  let sy = (dy > 0 ? pad.y2 - pad.cy : pad.y1 - pad.cy) / dy;
+  let t = Math.min( sx, sy );
+
+  return { x: pad.cx + dx * t, y: pad.cy + dy * t };
+}
+
+// Same control point as ECharts graph edges (src/chart/helper/Line.ts):
+// the midpoint of the chord, pushed along its perpendicular by curveness.
+function curveControl( start, end, curveness ){
   return {
-    side,
-    x: clamp( pad.cx + shift, pad.x1 + 10, pad.x2 - 10 ),
-    y: side === 'top' ? pad.y1 : pad.y2
+    x: (start.x + end.x) / 2 - (start.y - end.y) * curveness,
+    y: (start.y + end.y) / 2 - (end.x - start.x) * curveness
   };
 }
 
-function outsideStub( pin ){
-  let step = { left: [ -1, 0 ], right: [ 1, 0 ], top: [ 0, -1 ], bottom: [ 0, 1 ] }[ pin.side ];
+function hopCurve( sourcePad, targetPad, curveness ){
+  let start = borderToward( sourcePad, targetPad );
+  let end = borderToward( targetPad, sourcePad );
 
-  return { x: pin.x + step[0] * STUB, y: pin.y + step[1] * STUB };
-}
-
-function hopPoints( sourcePad, targetPad, shift ){
-  let leave = pinOnSide( sourcePad, targetPad, shift );
-  let enter = pinOnSide( targetPad, sourcePad, shift );
-  let leaveStub = outsideStub( leave );
-  let enterStub = outsideStub( enter );
-  let points = [ leave, leaveStub ];
-
-  if( Math.abs( leaveStub.x - enterStub.x ) > 0.5 && Math.abs( leaveStub.y - enterStub.y ) > 0.5 ){
-    points.push( { x: enterStub.x, y: leaveStub.y } );
-  }
-
-  points.push( enterStub, enter );
-
-  return points;
+  return {
+    start,
+    ctrl: curveControl( start, end, curveness ),
+    end
+  };
 }
 
 function normalizeRouteList( list ){
@@ -97,7 +83,7 @@ function normalizeRouteList( list ){
 
 function routePolylines( cy, routes ){
   return routes.map( ( route, index ) => {
-    let shift = laneOffset( index, routes.length );
+    let curveness = routeCurveness( index, routes.length );
     let hops = [];
 
     for( let hopIndex = 1; hopIndex < route.path.length; hopIndex++ ){
@@ -108,11 +94,24 @@ function routePolylines( cy, routes ){
         continue;
       }
 
-      hops.push( hopPoints( nodePad( source ), nodePad( target ), shift ) );
+      if( source.id() === target.id() ){
+        continue;
+      }
+
+      hops.push( hopCurve( nodePad( source ), nodePad( target ), curveness ) );
     }
 
     return { id: route.id, color: route.color, hops };
   } );
+}
+
+function quadraticPoint( start, ctrl, end, t ){
+  let u = 1 - t;
+
+  return {
+    x: u * u * start.x + 2 * u * t * ctrl.x + t * t * end.x,
+    y: u * u * start.y + 2 * u * t * ctrl.y + t * t * end.y
+  };
 }
 
 function distanceToSegment( point, start, end ){
@@ -133,13 +132,18 @@ function hitRoute( polylines, x, y, threshold ){
 
   polylines.forEach( route => {
     route.hops.forEach( hop => {
-      for( let i = 1; i < hop.length; i++ ){
-        let distance = distanceToSegment( point, hop[ i - 1 ], hop[ i ] );
+      let previous = hop.start;
+
+      for( let step = 1; step <= 24; step++ ){
+        let next = quadraticPoint( hop.start, hop.ctrl, hop.end, step / 24 );
+        let distance = distanceToSegment( point, previous, next );
 
         if( distance <= best ){
           best = distance;
           found = route;
         }
+
+        previous = next;
       }
     } );
   } );

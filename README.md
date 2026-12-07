@@ -14,6 +14,52 @@
 Created at the [University of Toronto](https://utoronto.ca) and published in [Oxford Bioinformatics](https://js.cytoscape.org/#introduction/citation) ([2016](https://academic.oup.com/bioinformatics/article/32/2/309/1744007), [2023](https://academic.oup.com/bioinformatics/article/39/1/btad031/6988031)). <br />
 Authored by: [Max Franz](https://github.com/maxkfranz), [Christian Lopes](https://github.com/chrtannus), [Dylan Fong](https://github.com/d2fong), [Mike Kucera](https://github.com/mikekucera), ..., [Gary Bader](https://baderlab.org)
 
+# cytoscape-with-path.js
+
+Fork of [Cytoscape.js](https://js.cytoscape.org) that draws named routes as smooth colored curves, and draws a node picture from `data.image`.
+
+## What this build adds
+
+- `routeList` draws each route as one color. Every hop of that route uses the same color. A different route gets a different color.
+- Each hop is a quadratic Bézier. The control point is the chord midpoint, pushed along the perpendicular by a per-route curveness. That is the same curve Apache ECharts uses for graph edges (`src/chart/helper/Line.ts`). Routes are not routed around nodes.
+- Tap any hop and the whole route is drawn thicker. Tap it again to clear the highlight. There is no path popup.
+- A node with `data.image` paints that picture inside the node. `file:` and `data:` URLs are loaded without CORS mode so a local HTML file can show them.
+
+## How to use it
+
+Load the UMD build, then pass `routeList` next to `elements`:
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/aspack00/cytoscape-with-path.js@main/dist/cytoscape.umd.js"></script>
+<script>
+  var cy = cytoscape({
+    container: document.getElementById('cy'),
+    elements: {
+      nodes: [
+        { data: { id: 'heat', label: 'Heat and Toss', image: 'shots/heat.png' } },
+        { data: { id: 'oil', label: 'Dispensing Oil', image: 'shots/oil.png' } }
+      ]
+    },
+    style: [
+      { selector: 'node', style: { 'label': 'data(label)', 'width': 350, 'height': 560, 'shape': 'round-rectangle' } }
+    ],
+    layout: { name: 'breadthfirst', directed: true, fit: false },
+    routeList: [
+      { id: 'detail cook', color: '#4F97FF', path: [ 'heat', 'oil' ] },
+      { id: 'pause', color: '#ff9f0a', path: [ 'oil', 'heat' ] }
+    ]
+  });
+
+  cy.routeList();                 // read the stored routes
+  cy.activeRoute('detail cook');  // thicken that route
+  cy.activeRoute('detail cook');  // the same id again clears it
+</script>
+```
+
+`path` is an array of node id strings, in order. `color` is optional; omitted routes take the next palette color. `cy.routeList(list)` replaces the routes.
+
+The lines below are the upstream Cytoscape.js readme.
+
 # Cytoscape.js
 
 Graph theory (network) library for visualisation and analysis : [https://js.cytoscape.org](https://js.cytoscape.org)

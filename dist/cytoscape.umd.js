@@ -20193,13 +20193,9 @@
   fn.removeAttr = fn.removeData;
 
   var ROUTE_COLORS = ['#1d6fbf', '#c45500', '#d64545', '#1f9d6a', '#6b5bd2', '#9a6b00', '#0e7490'];
-  var LANE_GAP = 11;
-  var STUB = 18;
-  function laneOffset(index, count) {
-    return (index - (count - 1) / 2) * LANE_GAP;
-  }
-  function clamp$1(value, min, max) {
-    return Math.max(min, Math.min(max, value));
+  var CURVE_STEP = 0.2;
+  function routeCurveness(index, count) {
+    return (index - (count - 1) / 2) * CURVE_STEP;
   }
   function nodePad(ele) {
     var center = ele.position();
@@ -20214,49 +20210,40 @@
       y2: center.y + halfH
     };
   }
-  function pinOnSide(pad, toward, shift) {
-    var dx = toward.cx - pad.cx;
-    var dy = toward.cy - pad.cy;
-    var side = Math.abs(dx) >= Math.abs(dy) ? dx >= 0 ? 'right' : 'left' : dy >= 0 ? 'bottom' : 'top';
-    if (side === 'left' || side === 'right') {
+  function borderToward(pad, other) {
+    var dx = other.cx - pad.cx;
+    var dy = other.cy - pad.cy;
+    if (dx === 0 && dy === 0) {
       return {
-        side: side,
-        x: side === 'left' ? pad.x1 : pad.x2,
-        y: clamp$1(pad.cy + shift, pad.y1 + 10, pad.y2 - 10)
+        x: pad.cx,
+        y: pad.cy
       };
     }
+    var sx = (dx > 0 ? pad.x2 - pad.cx : pad.x1 - pad.cx) / dx;
+    var sy = (dy > 0 ? pad.y2 - pad.cy : pad.y1 - pad.cy) / dy;
+    var t = Math.min(sx, sy);
     return {
-      side: side,
-      x: clamp$1(pad.cx + shift, pad.x1 + 10, pad.x2 - 10),
-      y: side === 'top' ? pad.y1 : pad.y2
+      x: pad.cx + dx * t,
+      y: pad.cy + dy * t
     };
   }
-  function outsideStub(pin) {
-    var step = {
-      left: [-1, 0],
-      right: [1, 0],
-      top: [0, -1],
-      bottom: [0, 1]
-    }[pin.side];
+
+  // Same control point as ECharts graph edges (src/chart/helper/Line.ts):
+  // the midpoint of the chord, pushed along its perpendicular by curveness.
+  function curveControl(start, end, curveness) {
     return {
-      x: pin.x + step[0] * STUB,
-      y: pin.y + step[1] * STUB
+      x: (start.x + end.x) / 2 - (start.y - end.y) * curveness,
+      y: (start.y + end.y) / 2 - (end.x - start.x) * curveness
     };
   }
-  function hopPoints(sourcePad, targetPad, shift) {
-    var leave = pinOnSide(sourcePad, targetPad, shift);
-    var enter = pinOnSide(targetPad, sourcePad, shift);
-    var leaveStub = outsideStub(leave);
-    var enterStub = outsideStub(enter);
-    var points = [leave, leaveStub];
-    if (Math.abs(leaveStub.x - enterStub.x) > 0.5 && Math.abs(leaveStub.y - enterStub.y) > 0.5) {
-      points.push({
-        x: enterStub.x,
-        y: leaveStub.y
-      });
-    }
-    points.push(enterStub, enter);
-    return points;
+  function hopCurve(sourcePad, targetPad, curveness) {
+    var start = borderToward(sourcePad, targetPad);
+    var end = borderToward(targetPad, sourcePad);
+    return {
+      start: start,
+      ctrl: curveControl(start, end, curveness),
+      end: end
+    };
   }
   function normalizeRouteList(list) {
     if (!Array.isArray(list)) {
@@ -20281,7 +20268,7 @@
   }
   function routePolylines(cy, routes) {
     return routes.map(function (route, index) {
-      var shift = laneOffset(index, routes.length);
+      var curveness = routeCurveness(index, routes.length);
       var hops = [];
       for (var hopIndex = 1; hopIndex < route.path.length; hopIndex++) {
         var source = cy.getElementById(route.path[hopIndex - 1]);
@@ -20289,7 +20276,10 @@
         if (source.empty() || target.empty() || !source.isNode() || !target.isNode()) {
           continue;
         }
-        hops.push(hopPoints(nodePad(source), nodePad(target), shift));
+        if (source.id() === target.id()) {
+          continue;
+        }
+        hops.push(hopCurve(nodePad(source), nodePad(target), curveness));
       }
       return {
         id: route.id,
@@ -20297,6 +20287,13 @@
         hops: hops
       };
     });
+  }
+  function quadraticPoint(start, ctrl, end, t) {
+    var u = 1 - t;
+    return {
+      x: u * u * start.x + 2 * u * t * ctrl.x + t * t * end.x,
+      y: u * u * start.y + 2 * u * t * ctrl.y + t * t * end.y
+    };
   }
   function distanceToSegment(point, start, end) {
     var dx = end.x - start.x;
@@ -20316,12 +20313,15 @@
     var best = threshold;
     polylines.forEach(function (route) {
       route.hops.forEach(function (hop) {
-        for (var i = 1; i < hop.length; i++) {
-          var distance = distanceToSegment(point, hop[i - 1], hop[i]);
+        var previous = hop.start;
+        for (var step = 1; step <= 24; step++) {
+          var next = quadraticPoint(hop.start, hop.ctrl, hop.end, step / 24);
+          var distance = distanceToSegment(point, previous, next);
           if (distance <= best) {
             best = distance;
             found = route;
           }
+          previous = next;
         }
       });
     });
@@ -20329,11 +20329,6 @@
   }
 
   var SHARE_X = 0.1;
-  var POPUP_ROW_H = 34;
-  var POPUP_VISIBLE_ROWS = 5;
-  var POPUP_H = POPUP_ROW_H * POPUP_VISIBLE_ROWS;
-  var POPUP_WIDTH_PAD = 10;
-  var POPUP_RESIZE_MAX_W = 640;
   function shareScale(pathCount) {
     if (pathCount <= 1) {
       return 1;
@@ -20431,200 +20426,25 @@
       if (passing.length === 0) {
         return;
       }
-      var onActive = active && passing.some(function (route) {
-        return route.id === active.id;
-      });
-      edge.style('width', 2.2 * shareScale(passing.length));
-      edge.style('target-arrow-shape', 'triangle');
-      edge.style('curve-style', 'round-taxi');
-      edge.style('taxi-direction', 'auto');
-      edge.style('taxi-turn', 28);
-      edge.style('taxi-turn-min-distance', 16);
-      edge.style('taxi-radius', 8);
-      edge.style('line-color', onActive ? active.color : '#5c6370');
-      edge.style('target-arrow-color', onActive ? active.color : '#5c6370');
-      edge.style('opacity', active && !onActive ? 0.28 : 1);
+      edge.style('line-opacity', 0);
+      edge.style('target-arrow-opacity', 0);
+      edge.style('text-opacity', 1);
     });
-  }
-  function injectPopupCss() {
-    if (typeof document === 'undefined' || document.getElementById('cy-route-pop-css')) {
-      return;
-    }
-    var style = document.createElement('style');
-    style.id = 'cy-route-pop-css';
-    style.textContent = ['.cy-route-pop{position:absolute;z-index:20;box-sizing:border-box;display:flex;flex-direction:column;background:#fff;color:#1c1c1e;border:1px solid #c5c8ce;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);overflow:hidden;font:13px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;}', '.cy-route-pop-list{overflow-x:hidden;overflow-y:auto;flex:1 1 auto;min-height:0;}', '.cy-route-pop-item{display:flex;align-items:center;gap:8px;box-sizing:border-box;height:34px;padding:0 12px;cursor:pointer;border:0;background:#fff;width:max-content;white-space:nowrap;text-align:left;font:inherit;color:inherit;}', '.cy-route-pop-item:hover{background:#f3f6fb;}', '.cy-route-pop-item.is-active{background:#e7f0ff;}', '.cy-route-pop-swatch{flex:0 0 auto;width:28px;height:8px;border-radius:4px;}', '.cy-route-pop-h{position:absolute;z-index:2;}', '.cy-route-pop-h.n{left:10px;right:10px;top:-3px;height:8px;cursor:ns-resize;}', '.cy-route-pop-h.s{left:10px;right:10px;bottom:-3px;height:8px;cursor:ns-resize;}', '.cy-route-pop-h.e{top:10px;bottom:10px;right:-3px;width:8px;cursor:ew-resize;}', '.cy-route-pop-h.w{top:10px;bottom:10px;left:-3px;width:8px;cursor:ew-resize;}', '.cy-route-pop-h.nw{left:-3px;top:-3px;width:12px;height:12px;cursor:nwse-resize;}', '.cy-route-pop-h.se{right:-3px;bottom:-3px;width:12px;height:12px;cursor:nwse-resize;}', '.cy-route-pop-h.ne{right:-3px;top:-3px;width:12px;height:12px;cursor:nesw-resize;}', '.cy-route-pop-h.sw{left:-3px;bottom:-3px;width:12px;height:12px;cursor:nesw-resize;}'].join('');
-    document.head.appendChild(style);
-  }
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-  }
-  function ensurePopup(cy) {
-    if (cy._private.routePopup) {
-      return cy._private.routePopup;
-    }
-    var container = cy.container();
-    if (!container) {
-      return null;
-    }
-    injectPopupCss();
-    if (window.getComputedStyle(container).position === 'static') {
-      container.style.position = 'relative';
-    }
-    var pop = document.createElement('div');
-    pop.className = 'cy-route-pop';
-    pop.style.display = 'none';
-    pop.innerHTML = '<div class="cy-route-pop-list"></div>';
-    ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'].forEach(function (dir) {
-      var handle = document.createElement('div');
-      handle.className = 'cy-route-pop-h ' + dir;
-      handle.addEventListener('pointerdown', function (event) {
-        return startResize(cy, pop, container, dir, event);
-      });
-      pop.appendChild(handle);
-    });
-    pop.addEventListener('mousedown', function (event) {
-      return event.stopPropagation();
-    });
-    pop.addEventListener('wheel', function (event) {
-      return event.stopPropagation();
-    }, {
-      passive: true
-    });
-    container.appendChild(pop);
-    cy._private.routePopup = pop;
-    return pop;
-  }
-  function startResize(cy, pop, container, dir, event) {
-    event.preventDefault();
-    event.stopPropagation();
-    var parent = container.getBoundingClientRect();
-    var rect = pop.getBoundingClientRect();
-    var startX = event.clientX;
-    var startY = event.clientY;
-    var startLeft = rect.left - parent.left;
-    var startTop = rect.top - parent.top;
-    var startW = rect.width;
-    var startH = rect.height;
-    function move(ev) {
-      var dx = ev.clientX - startX;
-      var dy = ev.clientY - startY;
-      var width = startW;
-      var height = startH;
-      if (dir.indexOf('e') !== -1) {
-        width = startW + dx;
-      }
-      if (dir.indexOf('s') !== -1) {
-        height = startH + dy;
-      }
-      if (dir.indexOf('w') !== -1) {
-        width = startW - dx;
-      }
-      if (dir.indexOf('n') !== -1) {
-        height = startH - dy;
-      }
-      width = clamp(width, Number(pop.dataset.contentWidth) || 120, POPUP_RESIZE_MAX_W);
-      height = POPUP_H;
-      var left = dir.indexOf('w') !== -1 ? startLeft + (startW - width) : startLeft;
-      var top = dir.indexOf('n') !== -1 ? startTop + (startH - height) : startTop;
-      pop.style.left = left + 'px';
-      pop.style.top = top + 'px';
-      pop.style.width = width + 'px';
-      pop.style.height = height + 'px';
-    }
-    function up() {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    }
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  }
-  function hidePopup(cy) {
-    var pop = cy._private.routePopup;
-    if (pop) {
-      pop.style.display = 'none';
-    }
-  }
-  function placePopup(pop, container, clientX, clientY) {
-    var parent = container.getBoundingClientRect();
-    var clickX = clientX - parent.left;
-    var clickY = clientY - parent.top;
-    var width = Number(pop.dataset.contentWidth) || pop.offsetWidth;
-    var height = POPUP_H;
-    var growLeft = clickX + width > parent.width - 8;
-    var growUp = clickY + height > parent.height - 8;
-    var left = growLeft ? clickX - width : clickX;
-    var top = growUp ? clickY - height : clickY;
-    left = clamp(left, 8, Math.max(8, parent.width - width - 8));
-    top = clamp(top, 8, Math.max(8, parent.height - height - 8));
-    pop.style.left = left + 'px';
-    pop.style.top = top + 'px';
-    pop.style.width = width + 'px';
-    pop.style.height = height + 'px';
-  }
-  function showPopup(cy, routes, clientX, clientY) {
-    var pop = ensurePopup(cy);
-    var container = cy.container();
-    if (!pop || !container) {
-      return;
-    }
-    var list = pop.querySelector('.cy-route-pop-list');
-    list.innerHTML = '';
-    routes.forEach(function (route) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'cy-route-pop-item' + (cy.activeRoute() === route.id ? ' is-active' : '');
-      button.innerHTML = '<span class="cy-route-pop-swatch"></span><span></span>';
-      button.querySelector('.cy-route-pop-swatch').style.background = route.color;
-      button.querySelector('span:last-child').textContent = route.id;
-      button.addEventListener('click', function (event) {
-        event.stopPropagation();
-        cy.activeRoute(route.id);
-        var activeId = cy.activeRoute();
-        list.querySelectorAll('.cy-route-pop-item').forEach(function (item) {
-          item.classList.toggle('is-active', item.getAttribute('data-route') === activeId);
-        });
-      });
-      button.setAttribute('data-route', route.id);
-      list.appendChild(button);
-    });
-    pop.style.display = 'flex';
-    pop.style.width = 'max-content';
-    pop.style.height = POPUP_H + 'px';
-    pop.style.maxWidth = 'none';
-    pop.style.maxHeight = POPUP_H + 'px';
-    var contentWidth = POPUP_WIDTH_PAD;
-    list.querySelectorAll('.cy-route-pop-item').forEach(function (item) {
-      contentWidth = Math.max(contentWidth, item.scrollWidth + POPUP_WIDTH_PAD);
-    });
-    pop.dataset.contentWidth = String(contentWidth);
-    pop.style.width = contentWidth + 'px';
-    placePopup(pop, container, clientX, clientY);
-  }
-  function routesForElement(cy, ele) {
-    var routes = cy._private.routeList;
-    if (ele.isNode()) {
-      return routesThroughNode(routes, ele.id());
-    }
-    if (ele.isEdge()) {
-      return routesThroughEdge(routes, ele.source().id(), ele.target().id());
-    }
-    return [];
   }
   function bindRouteUi(cy) {
     if (cy._private.routeUiBound || !cy.container()) {
       return;
     }
     cy._private.routeUiBound = true;
-    cy.on('tap', 'node, edge', function (event) {
-      var passing = routesForElement(cy, event.target);
-      if (passing.length === 0 || !event.originalEvent) {
+    cy.on('tap', function (event) {
+      var renderer = cy.renderer();
+      var position = event.position;
+      if (!renderer || !renderer.hitRoute || !position) {
         return;
       }
-      showPopup(cy, passing, event.originalEvent.clientX, event.originalEvent.clientY);
-    });
-    cy.on('tap', function (event) {
-      if (event.target === cy) {
-        hidePopup(cy);
+      var found = renderer.hitRoute(position.x, position.y);
+      if (found) {
+        cy.activeRoute(found.id);
       }
     });
   }
@@ -20645,7 +20465,6 @@
       ensureRouteEdges(this, _p.routeList);
       applyRouteVisuals(this);
       bindRouteUi(this);
-      hidePopup(this);
       return this;
     },
     activeRoute: function activeRoute(id) {
@@ -32912,26 +32731,20 @@ var printLayoutInfo;
       context.save();
       polylines.forEach(function (route) {
         var active = activeId === route.id;
-        var dimmed = activeId && !active;
         context.beginPath();
         route.hops.forEach(function (hop) {
-          hop.forEach(function (point, index) {
-            if (index === 0) {
-              context.moveTo(point.x, point.y);
-            } else {
-              context.lineTo(point.x, point.y);
-            }
-          });
+          context.moveTo(hop.start.x, hop.start.y);
+          context.quadraticCurveTo(hop.ctrl.x, hop.ctrl.y, hop.end.x, hop.end.y);
         });
-        context.lineWidth = (active ? 4.5 : 2.4) / zoom;
+        context.lineWidth = (active ? 9 : 2.6) / zoom;
         context.lineJoin = 'round';
         context.lineCap = 'round';
         context.strokeStyle = route.color;
-        context.globalAlpha = dimmed ? 0.16 : 0.95;
+        context.globalAlpha = 0.95;
         context.stroke();
         context.fillStyle = route.color;
         route.hops.forEach(function (hop) {
-          var head = arrowHead(hop[hop.length - 1], hop[hop.length - 2]);
+          var head = arrowHead(hop.end, hop.ctrl);
           context.beginPath();
           context.moveTo(head[0].x, head[0].y);
           context.lineTo(head[1].x, head[1].y);
@@ -32949,7 +32762,7 @@ var printLayoutInfo;
         return null;
       }
       var zoom = cy.zoom() || 1;
-      return hitRoute(routePolylines(cy, routes), x, y, 8 / zoom);
+      return hitRoute(routePolylines(cy, routes), x, y, 16 / zoom);
     }
   };
 

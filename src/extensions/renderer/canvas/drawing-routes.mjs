@@ -34,28 +34,22 @@ export default {
     context.save();
     polylines.forEach( route => {
       let active = activeId === route.id;
-      let dimmed = activeId && !active;
 
       context.beginPath();
       route.hops.forEach( hop => {
-        hop.forEach( ( point, index ) => {
-          if( index === 0 ){
-            context.moveTo( point.x, point.y );
-          } else {
-            context.lineTo( point.x, point.y );
-          }
-        } );
+        context.moveTo( hop.start.x, hop.start.y );
+        context.quadraticCurveTo( hop.ctrl.x, hop.ctrl.y, hop.end.x, hop.end.y );
       } );
-      context.lineWidth = (active ? 4.5 : 2.4) / zoom;
+      context.lineWidth = (active ? 9 : 2.6) / zoom;
       context.lineJoin = 'round';
       context.lineCap = 'round';
       context.strokeStyle = route.color;
-      context.globalAlpha = dimmed ? 0.16 : 0.95;
+      context.globalAlpha = 0.95;
       context.stroke();
 
       context.fillStyle = route.color;
       route.hops.forEach( hop => {
-        let head = arrowHead( hop[ hop.length - 1 ], hop[ hop.length - 2 ] );
+        let head = arrowHead( hop.end, hop.ctrl );
 
         context.beginPath();
         context.moveTo( head[0].x, head[0].y );
@@ -78,6 +72,6 @@ export default {
 
     let zoom = cy.zoom() || 1;
 
-    return hitRoute( routePolylines( cy, routes ), x, y, 8 / zoom );
+    return hitRoute( routePolylines( cy, routes ), x, y, 16 / zoom );
   }
 };
